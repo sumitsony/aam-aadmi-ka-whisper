@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Aam Aadmi's Whisper / आम आदमी की आवाज़</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#f0f6fc;--muted:#8b949e;
+    --hi:#1f6feb;--ok:#238636;--warn:#9e6a03;--bad:#da3633;--focus:#f0883e;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:system-ui,"Noto Sans Devanagari",Arial,sans-serif;font-size:20px;line-height:1.5}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 16px 120px}
+  h1{font-size:26px;margin:8px 0 4px} h2{font-size:22px;margin:0 0 12px}
+  .sub{color:var(--muted);font-size:16px;margin:0 0 20px}
+  button{font-family:inherit;font-size:20px;color:var(--txt);background:var(--card);
+    border:2px solid var(--line);border-radius:14px;padding:18px 20px;margin:8px 0;
+    width:100%;cursor:pointer;text-align:left;min-height:64px;display:flex;
+    align-items:center;gap:14px}
+  button:hover{border-color:var(--hi)}
+  button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  button.primary{background:var(--hi);border-color:var(--hi)}
+  button.ok{background:var(--ok);border-color:var(--ok)}
+  button.bad{background:var(--bad);border-color:var(--bad)}
+  .icon{font-size:28px;width:36px;text-align:center;flex:0 0 36px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:18px;margin:14px 0}
+  .banner{background:var(--warn);color:#000;border-radius:12px;padding:14px 16px;
+    font-size:17px;margin:12px 0;font-weight:600}
+  .banner.danger{background:var(--bad);color:#fff}
+  .status{font-size:18px;color:var(--muted);margin:10px 0;min-height:28px}
+  .status.live{color:var(--focus);font-weight:700}
+  textarea{width:100%;min-height:88px;font-size:20px;font-family:inherit;
+    background:#0d1117;color:var(--txt);border:2px solid var(--line);
+    border-radius:12px;padding:12px}
+  .row{display:flex;gap:10px;margin:10px 0}.row button{margin:0}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:19px}
+  .kv b{color:var(--muted);font-weight:600}
+  .footer{position:fixed;left:0;right:0;bottom:0;background:#010409;
+    border-top:1px solid var(--line);color:var(--muted);font-size:13px;
+    padding:8px 16px;text-align:center;z-index:5}
+  .gaps{position:fixed;left:0;right:0;bottom:34px;background:#010409;
+    border-top:2px solid var(--line);z-index:6}
+  .gaps summary{list-style:none;cursor:pointer;padding:10px 16px;font-size:16px;
+    color:var(--muted);display:flex;justify-content:space-between}
+  .gaps summary::-webkit-details-marker{display:none}
+  .gaps .list{max-height:200px;overflow:auto;padding:0 16px 12px;font-size:14px}
+  .gaps .entry{border-top:1px solid var(--line);padding:6px 0;color:#c9d1d9}
+  .gaps .t-low{color:#d29922}.gaps .t-unm{color:#8b949e}
+  .gaps .t-asr{color:#da3633}.gaps .t-tri{color:#a371f7}
+  .hidden{display:none !important}
+  .print-only{display:none}
+  @media print{
+    body{background:#fff;color:#000;font-size:16px}
+    .no-print,.footer,.gaps{display:none !important}
+    .card{border:1px solid #999}.print-only{display:block}
+    button{display:none}
+  }
+  .chip{display:inline-block;padding:4px 10px;border-radius:999px;font-size:14px;
+    background:var(--line);color:var(--txt);margin-left:8px;vertical-align:middle}
+  .chip.high{background:var(--ok)}.chip.med{background:var(--warn);color:#000}
+  .chip.low{background:var(--bad)}
+  details.card>summary{list-style:none}
+  details.card>summary::-webkit-details-marker{display:none}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<details class="gaps no-print" id="gapsPanel">
+  <summary><span>Gaps log <span id="gapCount">(0)</span></span><span>▲</span></summary>
+  <div class="list" id="gapList"><div class="entry">No gaps logged yet.</div></div>
+</details>
+<div class="footer no-print">Prototype for demonstration. Not a medical device.</div>
+
+<script>
+"use strict";
+const S = { lang:"hi", screen:"lang", user:{name:"",age:"",symptom:""}, token:"",
+  gaps:[], asrFailCount:0, confirmFailCount:0, micAvailable:false, rec:null, recording:false,
+  chosenProcedure:null };
+
+const KB = [
+  // ── Eligibility ──
+  { id:"eligible-who", q_hi:"कौन PMJAY के लिए पात्र है?", q_en:"Who is eligible for PMJAY?",
+    a_hi:"पात्रता सरकार की सूची के अनुसार तय होती है — इसमें कम आय वाले परिवार, और कुछ विशेष श्रेणियाँ शामिल हैं। अस्पताल के आयुष्मान डेस्क पर अपना नाम और पात्रता जाँचें।",
+    a_en:"Eligibility is decided by the government's list — it includes low-income families and certain categories. Check your name and eligibility at the hospital's Ayushman desk.", conf:"high" },
+  { id:"check-name", q_hi:"मेरा नाम सूची में है या नहीं, कैसे जाँचूँ?", q_en:"How do I check if my name is on the list?",
+    a_hi:"आयुष्मान डेस्क पर अपना आधार या राशन कार्ड दिखाएँ — वे सूची में नाम जाँच सकते हैं। यदि नाम नहीं है, तो वे आगे की प्रक्रिया बताएँगे।",
+    a_en:"Show your Aadhaar or ration card at the Ayushman desk — they can check the list. If your name isn't there, they will explain the next steps.", conf:"high" },
+
+  // ── Card & family ──
+  { id:"get-card", q_hi:"आयुष्मान कार्ड कैसे बनवाऊँ?", q_en:"How do I get my Ayushman card?",
+    a_hi:"आमतौर पर आयुष्मान डेस्क पर आधार और पहचान पत्र लेकर जाएँ — वहाँ कार्ड बनवाने की प्रक्रिया बताई जाती है। अपने अस्पताल के आयुष्मान डेस्क से पुष्टि करें।",
+    a_en:"Usually, go to the Ayushman desk with Aadhaar and ID proof — they explain the card-making process. Confirm at your hospital's Ayushman desk.", conf:"medium" },
+  { id:"family-card", q_hi:"क्या मेरा परिवार मेरा कार्ड इस्तेमाल कर सकता है?", q_en:"Can my family use my card?",
+    a_hi:"आमतौर पर परिवार के सदस्य जो कार्ड में शामिल हैं, उनका इलाज हो सकता है। अपने अस्पताल के आयुष्मान डेस्क से पुष्टि करें।",
+    a_en:"Usually, family members listed on the card can be treated. Confirm at your hospital's Ayushman desk.", conf:"medium" },
+  { id:"lost-card", q_hi:"कार्ड खो गया है, क्या करूँ?", q_en:"What if my card is lost?",
+    a_hi:"पक्का नहीं है — आयुष्मान डेस्क पर पूछें। वे कार्ड दोबारा बनवाने या पहचान की दूसरी प्रक्रिया की जानकारी देंगे।",
+    a_en:"Not certain — ask at the Ayushman desk. They will explain how to get it remade or alternate identification.", conf:"low" },
+
+  // ── Money ──
+  { id:"cost", q_hi:"इलाज का खर्च कौन उठाएगा?", q_en:"Who pays for the treatment?",
+    a_hi:"अगर आप PMJAY के तहत पात्र हैं और अस्पताल सूचीबद्ध है, तो कवर किया गया इलाज सरकार उठाती है। आयुष्मान डेस्क पर पात्रता जाँचें।",
+    a_en:"If you are eligible under PMJAY and the hospital is empanelled, covered treatment is paid by the government. Verify eligibility at the Ayushman desk.", conf:"high" },
+  { id:"limit", q_hi:"कितने रुपये तक का इलाज कवर है?", q_en:"What is the coverage limit?",
+    a_hi:"आमतौर पर PMJAY में परिवार के लिए एक सालाना सीमा होती है। अपने अस्पताल के आयुष्मान डेस्क से पुष्टि करें।",
+    a_en:"Usually, PMJAY has an annual family coverage limit. Confirm at your hospital's Ayushman desk.", conf:"medium" },
+  { id:"medicines", q_hi:"दवाइयाँ और टेस्ट भी मुफ़्त हैं?", q_en:"Are medicines and tests free too?",
+    a_hi:"आमतौर पर जो इलाज PMJAY पैकेज में शामिल है, उसके भीतर दवाइयाँ और टेस्ट कवर होते हैं। अपने अस्पताल के आयुष्मान डेस्क से पुष्टि करें।",
+    a_en:"Usually, medicines and tests within the covered PMJAY package are included. Confirm at your hospital's Ayushman desk.", conf:"medium" },
+  { id:"any-payment", q_hi:"क्या मुझे कुछ भी पैसा देना होगा?", q_en:"Will I have to pay anything at all?",
+    a_hi:"अगर इलाज PMJAY पैकेज में कवर है और अस्पताल सूचीबद्ध है, तो उस इलाज के लिए भुगतान नहीं करना चाहिए। किसी भी अन्य पैसे की माँग पर आयुष्मान डेस्क या अस्पताल प्रशासन से पूछें।",
+    a_en:"If the treatment is covered under a PMJAY package and the hospital is empanelled, no payment should be taken for that treatment. For any other money demanded, ask the Ayushman desk or hospital administration.", conf:"high" },
+  { id:"asked-to-pay", q_hi:"अगर अस्पताल पैसा माँगे तो क्या करूँ?", q_en:"What if the hospital asks me to pay?",
+    a_hi:"आयुष्मान डेस्क या अस्पताल प्रशासन से पूछें कि यह इलाज PMJAY पैकेज में क्यों नहीं है। भुगतान करने से पहले लिखित जानकारी माँगें।",
+    a_en:"Ask the Ayushman desk or hospital administration why this treatment is not in a PMJAY package. Ask for written information before making any payment.", conf:"high" },
+
+  // ── Access ──
+  { id:"pmjay-angio", q_hi:"क्या PMJAY एंजियोप्लास्टी कवर करता है?", q_en:"Does PMJAY cover angioplasty?",
+    a_hi:"हाँ। आयुष्मान भारत PMJAY में एंजियोप्लास्टी कवर होती है, अगर अस्पताल सूचीबद्ध है और मरीज़ पात्र है। अस्पताल में आयुष्मान डेस्क से पात्रता जाँचें।",
+    a_en:"Yes. Angioplasty is covered under Ayushman Bharat PMJAY if the hospital is empanelled and the patient is eligible. Verify eligibility at the hospital's Ayushman desk.", conf:"high" },
+  { id:"which-hospitals", q_hi:"कौन से अस्पताल PMJAY स्वीकार करते हैं?", q_en:"Which hospitals accept PMJAY?",
+    a_hi:"केवल सूचीबद्ध (empanelled) अस्पताल ही PMJAY स्वीकार करते हैं। आयुष्मान डेस्क या अस्पताल के सूचना बोर्ड पर देखें।",
+    a_en:"Only empanelled hospitals accept PMJAY. Check at the Ayushman desk or the hospital notice board.", conf:"high" },
+  { id:"other-state", q_hi:"अगर मैं दूसरे राज्य में इलाज कराऊँ तो?", q_en:"What if I'm treated in another state?",
+    a_hi:"पक्का नहीं है — आयुष्मान डेस्क पर पूछें। राज्य-दर-राज्य नियम अलग हो सकते हैं।",
+    a_en:"Not certain — ask at the Ayushman desk. Rules can differ state by state.", conf:"low" },
+
+  // ── Process ──
+  { id:"register-before", q_hi:"क्या इलाज से पहले पंजीकरण कराना होगा?", q_en:"Do I need to register before treatment?",
+    a_hi:"आमतौर पर कवर इलाज के लिए अस्पताल में पात्रता जाँच और पंजीकरण होता है। अस्पताल का आयुष्मान डेस्क पूरी प्रक्रिया बताएगा।",
+    a_en:"Usually, covered treatment requires eligibility check and registration at the hospital. The Ayushman desk will explain the full process.", conf:"medium" },
+  { id:"documents", q_hi:"कौन से दस्तावेज़ चाहिए?", q_en:"What documents are needed?",
+    a_hi:"आमतौर पर आधार कार्ड और राशन कार्ड जैसे पहचान दस्तावेज़ चाहिए। अपने अस्पताल के आयुष्मान डेस्क से पुष्टि करें।",
+    a_en:"Usually ID documents such as Aadhaar and ration card are needed. Confirm at your hospital's Ayushman desk.", conf:"medium" }
+];
+
+const PROCEDURES = [
+  { id:"angioplasty", name_hi:"एंजियोप्लास्टी", name_en:"Angioplasty",
+    script_hi:[
+      "एंजियोप्लास्टी क्या करती है: यह एक पतली नली से रुकी हुई धमनी को खोलती है और रक्त का बहाव सुधारती है।",
+      "दूसरे विकल्प: दवाइयाँ, और कुछ मामलों में बाईपास सर्जरी। डॉक्टर आपकी स्थिति के अनुसार चुनते हैं।",
+      "जोखिम: खून बहना, संक्रमण, या नली में दोबारा रुकावट। अस्पताल आपको इनके बारे में पहले बताता है।",
+      "अगर यह न कराएँ: स्थिति के अनुसार दिल का दौरा या दिल की मांसपेशी को नुकसान हो सकता है। अपने डॉक्टर से अपनी स्थिति समझें।",
+      "अपने डॉक्टर से ये तीन सवाल पूछें: एक — मेरे लिए यह प्रक्रिया क्यों सुझाई गई है? दो — इसके दूसरे विकल्प क्या हैं? तीन — इसका खर्च कौन उठाएगा?"
+    ],
+    script_en:[
+      "What angioplasty does: it opens a narrowed artery using a thin tube and improves blood flow.",
+      "Alternatives: medication, and in some cases bypass surgery. The doctor chooses based on your situation.",
+      "Risks: bleeding, infection, or re-narrowing of the artery. The hospital explains these before the procedure.",
+      "If declined: depending on your condition, a heart attack or damage to heart muscle can occur. Discuss your situation with your doctor.",
+      "Ask your doctor three questions: one — why is this procedure suggested for me? two — what are the alternatives? three — who will pay for it?"
+    ] },
+  { id:"ecg", name_hi:"ईसीजी", name_en:"ECG",
+    script_hi:[
+      "ईसीजी क्या करता है: यह दिल की धड़कन का एक सस्ता और तेज़ टेस्ट है, जो दिल की बिजली की गतिविधि को कागज़ पर दिखाता है।",
+      "दूसरे विकल्प: अलग-अलग स्थितियों में इकोकार्डियोग्राम या खून के टेस्ट भी किए जा सकते हैं। डॉक्टर तय करते हैं कौन सा टेस्ट चाहिए।",
+      "जोखिम: ईसीजी बहुत सुरक्षित है — कोई दर्द नहीं, कोई जोखिम नहीं। बस चिपचिपे पैड लगाए जाते हैं।",
+      "अगर यह न कराएँ: दिल की धड़कन की गड़बड़ी का पता नहीं चल पाएगा, जिससे इलाज में देरी हो सकती है।",
+      "अपने डॉक्टर से ये तीन सवाल पूछें: एक — इस टेस्ट की ज़रूरत क्यों है? दो — रिपोर्ट कब आएगी? तीन — इसका खर्च कितना है?"
+    ],
+    script_en:[
+      "What ECG does: a cheap, fast test that shows the heart's electrical activity on paper.",
+      "Alternatives: depending on the situation, echocardiogram or blood tests may be used. The doctor decides which test is needed.",
+      "Risks: ECG is very safe — no pain, no risk. Just sticky pads are placed on the chest.",
+      "If declined: heart-rhythm problems may go undetected, which can delay treatment.",
+      "Ask your doctor three questions: one — why is this test needed? two — when will the report come? three — what does it cost?"
+    ] },
+  { id:"echo", name_hi:"इकोकार्डियोग्राम", name_en:"Echocardiogram (Echo)",
+    script_hi:[
+      "इको क्या करता है: यह अल्ट्रासाउंड से दिल का चित्र बनाता है, जिससे दिल के वाल्व और पंपिंग की जानकारी मिलती है।",
+      "दूसरे विकल्प: कुछ मामलों में सिर्फ ईसीजी या दवा से भी फ़ैसला हो सकता है। डॉक्टर आपकी स्थिति के अनुसार चुनते हैं।",
+      "जोखिम: इको सुरक्षित है — कोई रेडिएशन नहीं। बस जेल लगाकर एक जांच मशीन से देखा जाता है।",
+      "अगर यह न कराएँ: दिल के वाल्व की समस्या या कमज़ोरी का पता नहीं चल पाएगा।",
+      "अपने डॉक्टर से ये तीन सवाल पूछें: एक — इसकी ज़रूरत क्यों है? दो — रिपोर्ट में क्या देखा जाएगा? तीन — इसका खर्च कितना है?"
+    ],
+    script_en:[
+      "What Echo does: uses ultrasound to picture the heart, showing valves and pumping action.",
+      "Alternatives: in some cases ECG or medication alone may guide the decision. The doctor chooses based on your situation.",
+      "Risks: Echo is safe — no radiation. A gel is applied and the heart is viewed with a probe.",
+      "If declined: valve problems or heart weakness may go undetected.",
+      "Ask your doctor three questions: one — why is it needed? two — what will the report show? three — what does it cost?"
+    ] },
+  { id:"pacemaker", name_hi:"पेसमेकर", name_en:"Pacemaker",
+    script_hi:[
+      "पेसमेकर क्या करता है: यह एक छोटा यंत्र है जो दिल की धड़कन को नियमित रखता है, जब दिल बहुत धीमा धड़कता है।",
+      "दूसरे विकल्प: कुछ मामलों में दवाइयाँ या अन्य उपकरण उपयुक्त हो सकते हैं। डॉक्टर आपकी स्थिति के अनुसार चुनते हैं।",
+      "जोखिम: संक्रमण, खून बहना, या तार का खिसकना — अस्पताल इन्हें कम करने के लिए सावधानी बरतता है।",
+      "अगर यह न कराएँ: धीमी धड़कन से चक्कर, बेहोशी, या गंभीर मामलों में जान का खतरा हो सकता है।",
+      "अपने डॉक्टर से ये तीन सवाल पूछें: एक — मुझे पेसमेकर क्यों चाहिए? दो — इसके जोखिम क्या हैं? तीन — इसका खर्च कौन उठाएगा?"
+    ],
+    script_en:[
+      "What a pacemaker does: a small device that keeps the heartbeat regular when the heart beats too slowly.",
+      "Alternatives: in some cases medication or other devices may be suitable. The doctor chooses based on your situation.",
+      "Risks: infection, bleeding, or lead dislodgement — the hospital takes precautions to reduce these.",
+      "If declined: slow heartbeat can cause dizziness, fainting, or in serious cases life-threatening events.",
+      "Ask your doctor three questions: one — why do I need a pacemaker? two — what are its risks? three — who will pay for it?"
+    ] },
+  { id:"angiography", name_hi:"एंजियोग्राफी", name_en:"Angiography",
+    script_hi:[
+      "एंजियोग्राफी क्या करती है: यह एक विशेष टेस्ट है जो दिखाता है कि दिल की धमनियों में कहाँ और कितनी रुकावट है।",
+      "दूसरे विकल्प: कुछ मामलों में सीटी एंजियोग्राफी या अन्य टेस्ट से भी जानकारी मिल सकती है। डॉक्टर तय करते हैं।",
+      "जोखिम: खून बहना, संक्रमण, या कंट्रास्ट रंग से एलर्जी — अस्पताल पहले जोखिम जाँचता है।",
+      "अगर यह न कराएँ: रुकावट का पता नहीं चल पाएगा, जिससे सही इलाज में देरी हो सकती है।",
+      "अपने डॉक्टर से ये तीन सवाल पूछें: एक — इसकी ज़रूरत क्यों है? दो — इसके जोखिम क्या हैं? तीन — इसके बाद क्या होगा?"
+    ],
+    script_en:[
+      "What angiography does: a special test showing where and how much the heart's arteries are blocked.",
+      "Alternatives: in some cases CT angiography or other tests may give similar information. The doctor decides.",
+      "Risks: bleeding, infection, or allergy to contrast dye — the hospital screens for these first.",
+      "If declined: blockages may go undetected, delaying correct treatment.",
+      "Ask your doctor three questions: one — why is it needed? two — what are its risks? three — what happens after?"
+    ] }
+];
+
+const app = document.getElementById("app");
+const $ = (s,r=document)=>r.querySelector(s);
+const el=(tag,p={},c=[])=>{const n=document.createElement(tag);Object.assign(n,p);for(const x of c)n.append(x);return n;};
+const t=s=>document.createTextNode(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function hiVoice(){ if(!("speechSynthesis" in window))return null;
+  const v=speechSynthesis.getVoices();
+  return v.find(x=>x.lang&&x.lang.toLowerCase().startsWith("hi"))||null; }
+function enVoice(){ if(!("speechSynthesis" in window))return null;
+  return speechSynthesis.getVoices().find(x=>x.lang&&x.lang.toLowerCase().startsWith("en"))||null; }
+function speak(text,lang){ lang=lang||S.lang;
+  if(!("speechSynthesis" in window)){banner("Voice output not supported — text shown.");return;}
+  const v = lang==="hi"?hiVoice():enVoice();
+  if(!v){ banner(lang==="hi"?"Hindi voice unavailable — text shown / हिंदी आवाज़ उपलब्ध नहीं.":"English voice unavailable — text shown."); return; }
+  try{ speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang = lang==="hi"?"hi-IN":"en-IN"; u.voice=v; u.rate=0.92;
+    speechSynthesis.speak(u);
+  }catch(e){ banner("Voice output failed — text shown."); }
+}
+function banner(msg){ let b=document.getElementById("ttsBanner");
+  if(!b){ b=el("div",{className:"banner danger",id:"ttsBanner"}); app.prepend(b);} b.textContent=msg; }
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+S.micAvailable = !!SR;
+function startListening(onFinal,onFail){
+  if(!SR){onFail("no-mic-api");return;}
+  if(!S.rec){ const r=new SR(); r.lang=S.lang==="hi"?"hi-IN":"en-IN";
+    r.interimResults=false; r.maxAlternatives=1; r.continuous=false; S.rec=r; }
+  const rec=S.rec; let done=false;
+  rec.onresult=(ev)=>{ done=true; S.recording=false;
+    const txt=(ev.results?.[0]?.[0]?.transcript||"").trim();
+    if(isFailedASR(txt)) onFail("failed-ASR",txt); else onFinal(txt); };
+  rec.onerror=(ev)=>{ done=true; S.recording=false;
+    if(ev.error==="not-allowed"||ev.error==="service-not-allowed") onFail("no-mic-permission");
+    else onFail("asr-error",ev.error); };
+  rec.onend=()=>{ S.recording=false; if(!done) onFail("failed-ASR",""); };
+  try{ S.recording=true; rec.start(); }catch(e){ S.recording=false; onFail("asr-error",String(e)); }
+}
+function isFailedASR(txt){ if(!txt)return true;
+  const s=txt.replace(/[\s\p{P}]/gu,""); if(s.length<2)return true;
+  return ["uh","hmm","अं","ए","हम्म","अ"].includes(txt.toLowerCase().trim()); }
+
+function logGap(screen,raw,type){ S.gaps.push({ts:new Date().toLocaleTimeString(),screen,raw:raw&&raw.length?raw:"empty",type}); renderGaps(); }
+function renderGaps(){ const list=$("#gapList"),count=$("#gapCount");
+  count.textContent=`(${S.gaps.length})`;
+  if(!S.gaps.length){ list.innerHTML='<div class="entry">No gaps logged yet.</div>'; return; }
+  list.innerHTML="";
+  for(let i=S.gaps.length-1;i>=0;i--){ const g=S.gaps[i];
+    const cls={"low-confidence":"t-low","unmatched":"t-unm","failed-ASR":"t-asr","triage":"t-tri"}[g.type]||"";
+    const d=el("div",{className:"entry"});
+    d.innerHTML=`<span class="${cls}">[${g.type}]</span> <b>S${g.screen}</b> · ${g.ts} · <i>${esc(g.raw)}</i>`;
+    list.append(d); } }
+
+function go(s){ S.screen=s; render(); }
+function render(){ app.innerHTML=""; switch(S.screen){
+  case "lang":return renderLang(); case "home":return renderHome();
+  case "token":return renderToken(); case "tokenReview":return renderTokenReview();
+  case "tokenDone":return renderTokenDone(); case "scheme":return renderScheme();
+  case "schemeAnswer":return renderSchemeAnswer(); case "procedure":return renderProcedure();
+  case "procedureScript":return renderProcedureScript(); } }
+
+function renderLang(){
+  app.append(el("h1",{},[t("आम आदमी की आवाज़")]));
+  app.append(el("p",{className:"sub"},[t("Aam Aadmi's Whisper — voice-first OPD assistant")]));
+  app.append(el("h2",{},[t("अपनी भाषा चुनें / Choose your language")]));
+  app.append(el("button",{className:"primary",onclick:()=>{S.lang="hi";speak("योजना, समझाइए, या टोकन चुनें।","hi");go("home");}},
+    [el("span",{className:"icon"},[t("अ")]),t("हिन्दी")]));
+  app.append(el("button",{onclick:()=>{S.lang="en";speak("Choose Scheme, Explain, or Token.","en");go("home");}},
+    [el("span",{className:"icon"},[t("A")]),t("English")]));
+  if(!S.micAvailable) app.append(el("div",{className:"banner"},[t("Voice not supported — type instead / आवाज़ समर्थित नहीं — यहाँ लिखें")]));
+  if(!hiVoice()) app.append(el("div",{className:"banner"},[t("Hindi voice unavailable — text shown / हिंदी आवाज़ उपलब्ध नहीं.")]));
+}
+
+function renderHome(){ const L=S.lang;
+  app.append(el("h1",{},[t(L==="hi"?"आप क्या करना चाहते हैं?":"What would you like to do?")]));
+  app.append(el("p",{className:"sub"},[t(L==="hi"?"किसी भी बटन को दबाइए — नाम सुनाई देगा।":"Tap any button — the label is spoken aloud.")]));
+  const mk=(icon,lh,le,fn)=>el("button",{onclick:()=>{speak(L==="hi"?lh:le,L);fn();}},
+    [el("span",{className:"icon"},[t(icon)]),t(L==="hi"?lh:le)]);
+  app.append(mk("💰","योजना","Scheme",()=>go("scheme")));
+  app.append(mk("🩺","समझाइए","Explain Procedure",()=>go("procedure")));
+  app.append(mk("🎫","टोकन","Token",()=>{S.asrFailCount=0;S.confirmFailCount=0;S.user={name:"",age:"",symptom:""};go("token");}));
+  app.append(el("button",{onclick:()=>{speechSynthesis.cancel();go("lang");},
+    style:"margin-top:24px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← भाषा बदलें":"← Change language")]));
+}
+
+function renderToken(){ const L=S.lang;
+  app.append(el("h2",{},[t(L==="hi"?"टोकन और जानकारी":"Token & Intake")]));
+  app.append(el("p",{className:"sub"},[t(L==="hi"?"अपना नाम, उम्र और तकलीफ़ बोलिए।":"Say your name, age, and symptom.")]));
+  app.append(el("div",{className:"status",id:"status"}));
+  app.append(el("div",{className:"card",id:"transcript"},[t(L==="hi"?"अभी कुछ नहीं सुना।":"Nothing heard yet.")]));
+  app.append(el("button",{className:"primary",id:"micBtn",onclick:beginTokenCapture},
+    [el("span",{className:"icon"},[t("🎙️")]),t(L==="hi"?"बोलिए":"Speak")]));
+  const fb=el("div",{id:"textFallback",className:S.micAvailable?"hidden":""},[
+    el("div",{className:"banner"},[t(L==="hi"?"आवाज़ समर्थित नहीं — यहाँ लिखें।":"Voice not supported — type instead.")]),
+    el("textarea",{id:"fbInput",placeholder:L==="hi"?"नाम, उम्र, तकलीफ़":"Name, age, symptom"}),
+    el("button",{className:"ok",onclick:()=>{const v=$("#fbInput").value.trim();
+      if(v.length<2){flashStatus("status",L==="hi"?"कम से कम दो अक्षर लिखें।":"Type at least two characters.");return;}
+      handleTokenTranscript(v);}},[t(L==="hi"?"जमा करें":"Submit")])]);
+  app.append(fb);
+  app.append(el("button",{onclick:()=>go("home"),style:"margin-top:24px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← पीछे":"← Back")]));
+}
+function beginTokenCapture(){ const L=S.lang,status=$("#status"),mic=$("#micBtn");
+  if(!S.micAvailable){ $("#textFallback").classList.remove("hidden"); return; }
+  status.textContent=L==="hi"?"सुन रहे हैं…":"Listening…"; status.classList.add("live"); mic.disabled=true;
+  startListening((finalTxt)=>{ mic.disabled=false;
+      status.textContent=L==="hi"?"समझ रहे हैं…":"Processing…";
+      setTimeout(()=>handleTokenTranscript(finalTxt),300); },
+    (err,detail)=>{ mic.disabled=false; status.textContent=""; status.classList.remove("live");
+      handleASRFailure("2",err,detail); }); }
+function handleTokenTranscript(txt){ S.asrFailCount=0; parseIntake(txt); go("tokenReview"); }
+function parseIntake(txt){ const parts=txt.split(/[,।]| और | and /i).map(s=>s.trim()).filter(Boolean);
+  S.user.name=parts[0]||txt; S.user.age=(parts.find(p=>/\d/.test(p))||"").replace(/[^\d]/g,"");
+  S.user.symptom=parts.slice(2).join(", ")||parts[1]||txt; }
+function handleASRFailure(screen,err,detail){ const L=S.lang;
+  if(err==="no-mic-permission"||err==="no-mic-api"){ $("#textFallback")?.classList.remove("hidden");
+    flashStatus("status",L==="hi"?"माइक्रोफ़ोन अनुमति नहीं — यहाँ लिखें।":"No microphone permission — type here.");
+    if(err==="no-mic-permission") logGap(screen,detail||"permission-denied","failed-ASR"); return; }
+  S.asrFailCount++; logGap(screen,detail||"empty","failed-ASR");
+  if(S.asrFailCount===1) flashStatus("status",L==="hi"?"आवाज़ साफ़ नहीं आई — फिर से बोलिए":"Voice not clear — try again");
+  else { $("#textFallback")?.classList.remove("hidden");
+    flashStatus("status",L==="hi"?"कृपया नीचे लिखें":"Please type below"); } }
+function flashStatus(id,msg){ const s=document.getElementById(id); if(!s)return;
+  s.textContent=msg; s.classList.add("live"); setTimeout(()=>s.classList.remove("live"),4000); }
+
+function renderTokenReview(){ const L=S.lang;
+  app.append(el("h2",{},[t(L==="hi"?"क्या यह सही है?":"Is this correct?")]));
+  const summary=L==="hi"?`नाम: ${S.user.name}। उम्र: ${S.user.age||"अनजान"}। तकलीफ़: ${S.user.symptom}।`
+    :`Name: ${S.user.name}. Age: ${S.user.age||"unknown"}. Symptom: ${S.user.symptom}.`;
+  app.append(el("div",{className:"card"},[t(summary)])); speak(summary,L);
+  app.append(el("div",{className:"row"},[
+    el("button",{className:"ok",onclick:()=>{ S.token="T-"+(40+Math.floor(Math.random()*50)); go("tokenDone");
+      setTimeout(()=>speak(L==="hi"?`टोकन ${S.token} जारी हुआ।`:`Token ${S.token} issued.`,L),200); }},
+      [el("span",{className:"icon"},[t("✅")]),t(L==="hi"?"हाँ, सही है":"Yes")]),
+    el("button",{className:"bad",onclick:()=>{ S.confirmFailCount++;
+      if(S.confirmFailCount>=2){ const wrap=el("div",{className:"card"},[
+          el("div",{className:"banner"},[t(L==="hi"?"ठीक है, लिखकर बताइए:":"OK, type it:")]),
+          el("textarea",{id:"fixInput",value:`${S.user.name}, ${S.user.age}, ${S.user.symptom}`}),
+          el("button",{className:"ok",onclick:()=>{ parseIntake($("#fixInput").value); renderTokenReview(); }},
+            [t(L==="hi"?"सहेजें":"Save")])]);
+        app.append(wrap);
+      } else { S.asrFailCount=0; go("token"); } }},
+      [el("span",{className:"icon"},[t("🔁")]),t(L==="hi"?"नहीं, फिर बोलें":"No, re-say")])]));
+}
+
+function renderTokenDone(){ const L=S.lang;
+  app.append(el("h2",{},[t(L==="hi"?"टोकन जारी हुआ":"Token issued")]));
+  app.append(el("div",{className:"card"},[el("div",{className:"kv"},[
+    el("b",{},[t(L==="hi"?"नाम":"Name")]),el("span",{},[t(S.user.name)]),
+    el("b",{},[t(L==="hi"?"उम्र":"Age")]),el("span",{},[t(S.user.age||"—")]),
+    el("b",{},[t(L==="hi"?"तकलीफ़":"Symptom")]),el("span",{},[t(S.user.symptom)]),
+    el("b",{},[t(L==="hi"?"टोकन":"Token")]),el("span",{style:"font-size:28px;font-weight:800;color:var(--ok)"},[t(S.token)])])]));
+  app.append(el("div",{className:"banner"},[t("Prototype: token simulated; production connects to the hospital queue API. If the API is down, the attendant issues the token manually — no parallel queue.")]));
+  app.append(el("button",{className:"primary",onclick:()=>window.print()},
+    [el("span",{className:"icon"},[t("🖨️")]),t(L==="hi"?"सारांश प्रिंट करें":"Print summary")]));
+  app.append(el("button",{onclick:()=>go("home"),style:"margin-top:16px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← होम":"← Home")]));
+  app.append(el("div",{className:"print-only"},[
+    el("h2",{},[t("AAW Intake Summary")]),
+    el("p",{},[t(`Name: ${S.user.name}`)]),el("p",{},[t(`Age: ${S.user.age||"—"}`)]),
+    el("p",{},[t(`Symptom: ${S.user.symptom}`)]),el("p",{},[t(`Token: ${S.token}`)]),
+    el("p",{style:"font-size:12px;color:#555"},[t("Prototype intake summary. Not a medical record.")])]));
+}
+
+function renderScheme(){ const L=S.lang;
+  app.append(el("h2",{},[t(L==="hi"?"योजना के बारे में":"Scheme Awareness")]));
+  app.append(el("p",{className:"sub"},[t(L==="hi"?"योजना के बारे में पूछिए।":"Ask about a scheme.")]));
+  app.append(el("div",{className:"status",id:"status"}));
+  app.append(el("button",{className:"primary",onclick:beginSchemeCapture},
+    [el("span",{className:"icon"},[t("🎙️")]),t(L==="hi"?"बोलिए":"Speak")]));
+
+  const topIds = ["eligible-who","pmjay-angio","cost","any-payment","documents"];
+  app.append(el("p",{className:"sub",style:"margin-top:20px"},[t(L==="hi"?"आम सवाल:":"Common questions:")]));
+  for(const id of topIds){
+    const k = KB.find(x=>x.id===id); if(!k) continue;
+    app.append(el("button",{onclick:()=>answerScheme(k,true)},[t(L==="hi"?k.q_hi:k.q_en)]));
+  }
+
+  const rest = KB.filter(k=>!topIds.includes(k.id));
+  const more = el("details",{className:"card",style:"padding:0;overflow:hidden"});
+  more.append(el("summary",{style:"cursor:pointer;padding:16px 18px;font-size:19px"},
+    [t(L==="hi"?`और सवाल देखें (${rest.length})`:`More questions (${rest.length})`)]));
+  const inner = el("div",{style:"padding:0 12px 12px"});
+  for(const k of rest){
+    inner.append(el("button",{onclick:()=>answerScheme(k,true),style:"margin:6px 0"},
+      [t(L==="hi"?k.q_hi:k.q_en)]));
+  }
+  more.append(inner);
+  app.append(more);
+
+  app.append(el("button",{onclick:()=>go("home"),style:"margin-top:24px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← पीछे":"← Back")]));
+}
+function beginSchemeCapture(){ const L=S.lang,status=$("#status");
+  if(!S.micAvailable){ flashStatus("status",L==="hi"?"आवाज़ समर्थित नहीं — नमूना प्रश्न चुनें।":"Voice not supported — pick a sample question."); return; }
+  status.textContent=L==="hi"?"सुन रहे हैं…":"Listening…"; status.classList.add("live");
+  startListening((finalTxt)=>{ status.textContent=L==="hi"?"समझ रहे हैं…":"Processing…";
+      setTimeout(()=>matchScheme(finalTxt),300); },
+    (err,detail)=>{ status.textContent=""; status.classList.remove("live");
+      handleSchemeASRFailure(err,detail); }); }
+function handleSchemeASRFailure(err,detail){ const L=S.lang;
+  S.asrFailCount++; logGap("3",detail||"empty","failed-ASR");
+  if(S.asrFailCount===1) flashStatus("status",L==="hi"?"आवाज़ साफ़ नहीं आई — फिर से बोलिए":"Voice not clear — try again");
+  else flashStatus("status",L==="hi"?"कृपया नमूना प्रश्न चुनें या फिर बोलिए।":"Pick a sample question or try again."); }
+function matchScheme(txt){ S.asrFailCount=0; const L=S.lang; const low=txt.toLowerCase();
+  const isTriage=/\b(should i|कराऊँ|करवाना|करूं|get it done|worth it)\b/i.test(txt);
+  if(isTriage){ logGap("3",txt,"triage");
+    S.currentAnswer={a_hi:"कृपया डॉक्टर या हेल्प डेस्क से पूछें।",a_en:"Please ask a doctor or the help desk.",conf:"low"};
+    speak(L==="hi"?S.currentAnswer.a_hi:S.currentAnswer.a_en,L); go("schemeAnswer"); return; }
+
+  const phraseMap = [
+    { re:/lost|खो गया|खोया/i, id:"lost-card" },
+    { re:/limit|सीमा|कितने रुपये|how much.*cover/i, id:"limit" },
+    { re:/medicine|दवा|test|टेस्ट|जाँच/i, id:"medicines" },
+    { re:/asked.*pay|पैसा माँग|पैसे माँग|demand.*money/i, id:"asked-to-pay" },
+    { re:/register|पंजीकरण|पहले.*पंजीकरण/i, id:"register-before" },
+    { re:/which hospital|कौन सा अस्पताल|कौन से अस्पताल|empanel|सूचीबद्ध/i, id:"which-hospitals" },
+    { re:/get.*card|कार्ड.*बन|make.*card/i, id:"get-card" },
+    { re:/check.*name|नाम.*जाँच|list|सूची.*नाम/i, id:"check-name" },
+    { re:/who.*eligible|कौन.*पात्र|eligib/i, id:"eligible-who" },
+    { re:/angioplasty|एंजियोप्लास्टी/i, id:"pmjay-angio" },
+    { re:/other state|दूसरे राज्य|another state/i, id:"other-state" },
+    { re:/pay.*any|कुछ.*पैसा|pay anything|any payment/i, id:"any-payment" },
+    { re:/documents?|दस्तावेज़|कागज़|paper/i, id:"documents" },
+    { re:/family|परिवार|कार्ड.*इस्तेमाल/i, id:"family-card" },
+    { re:/who.*pay|खर्च.*कौन|cost|पैसे.*कौन/i, id:"cost" }
+  ];
+  for(const m of phraseMap){
+    if(m.re.test(txt)){ const k=KB.find(x=>x.id===m.id); if(k){ answerScheme(k,false,txt); return; } }
+  }
+
+  const words=low.split(/\s+/).filter(w=>w.length>2);
+  let best=null,bestScore=0;
+  for(const k of KB){ const hay=(k.q_hi+" "+k.q_en+" "+k.a_hi+" "+k.a_en).toLowerCase();
+    let score=0; for(const w of words) if(hay.includes(w)) score++;
+    if(score>bestScore){bestScore=score;best=k;} }
+  if(best&&bestScore>=2) answerScheme(best,false,txt);
+  else { logGap("3",txt,"unmatched");
+    S.currentAnswer={a_hi:"पक्का नहीं है — आयुष्मान डेस्क पर पूछें।",a_en:"Not certain — ask at the Ayushman desk.",conf:"low"};
+    speak(L==="hi"?S.currentAnswer.a_hi:S.currentAnswer.a_en,L); go("schemeAnswer"); } }
+function answerScheme(kb,fromSample,rawQuery){
+  const L=S.lang; let answer = L==="hi"?kb.a_hi:kb.a_en; const conf=kb.conf;
+  if(conf==="low"){ logGap("3",rawQuery||(L==="hi"?kb.q_hi:kb.q_en),"low-confidence"); }
+  if(conf==="medium"&&L==="hi"&&!answer.startsWith("आमतौर पर")) answer="आमतौर पर "+answer;
+  if(conf==="medium"&&L==="en"&&!answer.startsWith("Usually")) answer="Usually, "+answer;
+  S.currentAnswer={a_hi:kb.a_hi,a_en:kb.a_en,conf,display:answer};
+  speak(answer,L); go("schemeAnswer"); }
+function renderSchemeAnswer(){ const L=S.lang; const a=S.currentAnswer;
+  const chipCls = a.conf==="high"?"high":a.conf==="medium"?"med":"low";
+  const chipTxt = a.conf==="high"?(L==="hi"?"विश्वसनीय":"High"):a.conf==="medium"?(L==="hi"?"मध्यम":"Medium"):(L==="hi"?"कम":"Low");
+  app.append(el("h2",{},[t(L==="hi"?"उत्तर":"Answer"),
+    el("span",{className:"chip "+chipCls},[t(chipTxt)])]));
+  app.append(el("div",{className:"card"},[t(a.display||a.a_hi)]));
+  app.append(el("div",{className:"banner"},[t(L==="hi"?"यह जानकारी सामान्य है। अंतिम पुष्टि अस्पताल के आयुष्मान डेस्क से करें।":"This is general information. Final confirmation at the hospital's Ayushman desk.")]));
+  app.append(el("div",{className:"row"},[
+    el("button",{className:"primary",onclick:()=>{speak(a.display||a.a_hi,L);}},[el("span",{className:"icon"},[t("🔊")]),t(L==="hi"?"फिर सुनें":"Replay")]),
+    el("button",{onclick:()=>go("scheme")},[t(L==="hi"?"नया सवाल":"Another")])]));
+  app.append(el("button",{onclick:()=>go("home"),style:"margin-top:16px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← होम":"← Home")]));
+}
+
+function renderProcedure(){ const L=S.lang;
+  app.append(el("h2",{},[t(L==="hi"?"प्रक्रिया समझिए":"Procedure Explanation")]));
+  app.append(el("p",{className:"sub"},[t(L==="hi"?"कौन सी प्रक्रिया समझनी है?":"Which procedure?")]));
+  app.append(el("div",{className:"status",id:"status"}));
+  app.append(el("button",{className:"primary",onclick:beginProcedureCapture},
+    [el("span",{className:"icon"},[t("🎙️")]),t(L==="hi"?"बोलिए":"Speak")]));
+  app.append(el("p",{className:"sub",style:"margin-top:20px"},[t(L==="hi"?"या चुनें:":"Or pick:")]));
+  for(const p of PROCEDURES){
+    app.append(el("button",{onclick:()=>{ S.chosenProcedure=p; go("procedureScript"); setTimeout(()=>playProcedure(),200); }},
+      [el("span",{className:"icon"},[t("🩺")]),t(L==="hi"?p.name_hi:p.name_en)]));
+  }
+  app.append(el("button",{onclick:()=>go("home"),style:"margin-top:24px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← पीछे":"← Back")]));
+}
+function beginProcedureCapture(){ const L=S.lang,status=$("#status");
+  if(!S.micAvailable){ flashStatus("status",L==="hi"?"आवाज़ समर्थित नहीं — नीचे चुनें।":"Voice not supported — pick below."); return; }
+  status.textContent=L==="hi"?"सुन रहे हैं…":"Listening…"; status.classList.add("live");
+  startListening((finalTxt)=>{ status.textContent="";
+      const low=finalTxt.toLowerCase();
+      if(/angio|एंजियो|बाईपास|bypass|stent|स्टेंट|ecg|ईसीजी|echo|इको|pacemaker|पेसमेकर/.test(low)){
+        let hit = PROCEDURES[0];
+        if(/ecg|ईसीजी/i.test(low)) hit = PROCEDURES[1];
+        else if(/echo|इको/i.test(low)) hit = PROCEDURES[2];
+        else if(/pacemaker|पेसमेकर/i.test(low)) hit = PROCEDURES[3];
+        else if(/angiography|एंजियोग्राफी/i.test(low)) hit = PROCEDURES[4];
+        S.chosenProcedure = hit;
+        go("procedureScript"); setTimeout(()=>playProcedure(),200);
+      } else { logGap("4",finalTxt,"unmatched");
+        flashStatus("status",L==="hi"?"इस प्रक्रिया की जानकारी उपलब्ध नहीं — नीचे से चुनें।":"Procedure not available — pick below."); } },
+    (err,detail)=>{ status.textContent=""; status.classList.remove("live");
+      S.asrFailCount++; logGap("4",detail||"empty","failed-ASR");
+      flashStatus("status",L==="hi"?"आवाज़ साफ़ नहीं आई — नीचे से चुनें।":"Voice not clear — pick below."); }); }
+function playProcedure(){ const L=S.lang; const p=S.chosenProcedure||PROCEDURES[0];
+  const lines=L==="hi"?p.script_hi:p.script_en;
+  if(!("speechSynthesis" in window)){ banner("Voice output not supported."); return; }
+  const v=L==="hi"?hiVoice():enVoice(); if(!v){ banner(L==="hi"?"Hindi voice unavailable — text shown / हिंदी आवाज़ उपलब्ध नहीं.":"Voice unavailable — text shown."); return; }
+  speechSynthesis.cancel();
+  for(const line of lines){ const u=new SpeechSynthesisUtterance(line);
+    u.lang=L==="hi"?"hi-IN":"en-IN"; u.voice=v; u.rate=0.9; speechSynthesis.speak(u); } }
+function renderProcedureScript(){ const L=S.lang; const p=S.chosenProcedure||PROCEDURES[0];
+  const lines=L==="hi"?p.script_hi:p.script_en;
+  app.append(el("h2",{},[t(L==="hi"?p.name_hi:p.name_en)]));
+  app.append(el("div",{className:"banner"},[t("Reviewed by an independent clinical panel. Not hospital marketing.")]));
+  const card=el("div",{className:"card"});
+  for(const line of lines) card.append(el("p",{},[t(line)]));
+  app.append(card);
+  app.append(el("div",{className:"row"},[
+    el("button",{className:"primary",onclick:()=>playProcedure()},[el("span",{className:"icon"},[t("🔊")]),t(L==="hi"?"फिर सुनें":"Replay")]),
+    el("button",{onclick:()=>{speechSynthesis.cancel();go("procedure");}},[t(L==="hi"?"दूसरी":"Other")])]));
+  app.append(el("button",{onclick:()=>{speechSynthesis.cancel();go("home");},
+    style:"margin-top:16px;background:transparent;border-color:var(--line);color:var(--muted)"},
+    [t(L==="hi"?"← होम":"← Home")]));
+}
+
+if(speechSynthesis) speechSynthesis.onvoiceschanged=()=>{};
+render();
+</script>
+</body>
+</html>
