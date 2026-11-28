@@ -40,7 +40,7 @@ Open http://localhost:8000 in Chrome.
 
 Live demo
 
-https://<user>.github.io/<repo>/aaw/
+https://sumitsony.github.io/aam-aadmi-ka-whisper/
 
 
 
