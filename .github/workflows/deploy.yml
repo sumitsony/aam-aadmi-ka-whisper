@@ -25,7 +25,7 @@ jobs:
 
       - name: Stage site with root redirect
         run: |
-          mkdir -p _site
+          mkdir -p _site/aaw
           cp -r aaw/* _site/aaw/
           cat > _site/index.html <<'HTML'
           <!doctype html>
